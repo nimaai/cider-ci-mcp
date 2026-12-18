@@ -81,19 +81,51 @@
   (try (-> body json/parse-string (json/generate-string {:pretty true}))
        (catch Exception _ body)))
 
-(defn- result [{:keys [status body]} & [{:keys [raw tail limit]}]]
-  (let [text (-> (str body)
-                 (cond-> (not raw) pretty)
+(defn- body-text [body {:keys [raw transform]}]
+  (cond
+    raw (str body)
+    transform (-> (str body)
+                  (json/parse-string true)
+                  transform
+                  (json/generate-string {:pretty true}))
+    :else (pretty (str body))))
+
+(defn- result [{:keys [status body]} & [{:keys [tail limit] :as opts}]]
+  (let [ok? (< status 300)
+        text (-> (body-text body (cond-> opts (not ok?) (dissoc :transform)))
                  (truncate (or limit max-chars) tail))]
     {:content [{:type "text"
-                :text (if (< status 300)
-                        text
-                        (str "HTTP " status "\n" text))}]
-     :isError (>= status 300)}))
+                :text (if ok? text (str "HTTP " status "\n" text))}]
+     :isError (not ok?)}))
+
+;;; Compaction
+
+(def ^:private jobs-page-size 25)
+
+(defn- compact-job [job]
+  (select-keys job [:id :key :name :state :project_id :commit_id
+                    :subject :author_name :created_at :finished_at]))
+
+(defn- compact-jobs-page [{:keys [jobs total page]}]
+  {:page page
+   :pages (-> total (+ jobs-page-size -1) (quot jobs-page-size))
+   :total total
+   :jobs (mapv compact-job jobs)})
+
+(defn- compact-available [job]
+  (cond-> (select-keys job [:key :name :runnable :has_instance])
+    (seq (:unmet_deps job)) (assoc :unmet_deps (:unmet_deps job))))
+
+(defn- compact-commit-jobs [body]
+  (update body :available #(mapv compact-available %)))
 
 ;;; Tools
 
 (def ^:private str-prop {:type "string"})
+
+(def ^:private full-prop
+  {:type "boolean"
+   :description "Return the unabridged response."})
 
 (defn- schema [required & [optional]]
   {:type "object"
@@ -131,20 +163,27 @@
            (http-get (path "projects" project)))}
 
    {:name "list_jobs"
-    :description (str "Recent jobs; optional filters as in the UI,"
-                      " e.g. state=failed, project=<name>.")
-    :inputSchema (schema [] {"state" str-prop "project" str-prop})
-    :run (fn [{:keys [state project]}]
+    :description (str "Recent jobs, 25 per page, newest first; optional"
+                      " filters state (e.g. failed) and project (id).")
+    :inputSchema (schema [] {"state" str-prop
+                             "project" str-prop
+                             "page" {:type "integer"}
+                             "full" full-prop})
+    :run (fn [{:keys [state project page full]}]
            (http-get "/jobs/"
                      :query (cond-> {}
                               state (assoc "state" state)
-                              project (assoc "project" project))))}
+                              project (assoc "project" project)
+                              page (assoc "page" (str page)))
+                     :transform (when-not full compact-jobs-page)))}
 
    {:name "commit_jobs"
     :description (str "Jobs of a commit: created ones and those available"
                       " to create. commit is the full commit id.")
-    :inputSchema (schema [:project :commit])
-    :run (fn [args] (http-get (commit-jobs-path args)))}
+    :inputSchema (schema [:project :commit] {"full" full-prop})
+    :run (fn [{:keys [full] :as args}]
+           (http-get (commit-jobs-path args)
+                     :transform (when-not full compact-commit-jobs)))}
 
    {:name "get_job"
     :description "A job with its tasks."

@@ -8,6 +8,8 @@ Read: `list_projects`, `get_project`, `list_jobs`, `commit_jobs`, `get_job`, `ge
 
 Write: `create_job`, `abort_job`, `retry_job`, `retry_task`
 
+`list_jobs` and `commit_jobs` return compact jobs; pass `full: true` for the unabridged response. `list_jobs` pages by 25 (`page`).
+
 ## Token
 
 At startup the server reads `CI_TOKEN` (API token with read and write scope) with
