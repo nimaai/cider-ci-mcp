@@ -289,10 +289,6 @@
 
 (defn -main [& _]
   (log "serving" base-url)
-  (future
-    (try (token)
-         (catch Exception e
-           (log "token not available yet:" (ex-message e)))))
   (doseq [line (line-seq (java.io.BufferedReader. *in*))]
     (when-not (str/blank? line)
       (process line))))

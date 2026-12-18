@@ -12,7 +12,7 @@ Write: `create_job`, `abort_job`, `retry_job`, `retry_task`
 
 ## Token
 
-At startup the server reads `CI_TOKEN` (API token with read and write scope) with
+On the first tool call the server reads `CI_TOKEN` (API token with read and write scope) with
 `op environment secret get` from the 1Password Environment `DEV` (override with
 `CIDER_CI_OP_ENVIRONMENT`), and keeps it in memory only: no file, no process env.
 If `op` fails, the next tool call retries.
