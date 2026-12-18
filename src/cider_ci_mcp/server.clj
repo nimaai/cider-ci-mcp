@@ -119,6 +119,21 @@
 (defn- compact-commit-jobs [body]
   (update body :available #(mapv compact-available %)))
 
+(defn- compact-trial [trial]
+  (select-keys trial [:id :state :created_at :finished_at]))
+
+(defn- compact-task [task]
+  (-> (select-keys task [:id :name :state])
+      (assoc :trials (mapv compact-trial (:trials task)))))
+
+(defn- compact-job-detail [state job]
+  (-> (select-keys job [:id :key :name :state :commit_id
+                        :created_at :finished_at])
+      (assoc :task_counts (frequencies (map :state (:tasks job)))
+             :tasks (->> (:tasks job)
+                         (filter #(or (nil? state) (= state (:state %))))
+                         (mapv compact-task)))))
+
 ;;; Tools
 
 (def ^:private str-prop {:type "string"})
@@ -186,9 +201,14 @@
                      :transform (when-not full compact-commit-jobs)))}
 
    {:name "get_job"
-    :description "A job with its tasks."
-    :inputSchema (schema job-args)
-    :run (fn [args] (http-get (job-path args)))}
+    :description (str "A job with its tasks (id, name, state, trials) and"
+                      " task counts per state; optional filter state"
+                      " (e.g. failed).")
+    :inputSchema (schema job-args {"state" str-prop "full" full-prop})
+    :run (fn [{:keys [state full] :as args}]
+           (http-get (job-path args)
+                     :transform (when-not full
+                                  (partial compact-job-detail state))))}
 
    {:name "get_task"
     :description "A task with its trials."
