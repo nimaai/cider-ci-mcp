@@ -1,0 +1,6 @@
+#!/bin/bash
+# Starts the MCP server; it reads CI_TOKEN from the 1Password Environment
+# CIDER_CI_OP_ENVIRONMENT (default DEV) and keeps it in memory only.
+set -euo pipefail
+dir=$(cd "$(dirname "$0")/.." && pwd)
+exec bb --config "$dir/bb.edn" serve

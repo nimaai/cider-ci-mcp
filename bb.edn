@@ -1,0 +1,3 @@
+{:paths ["src"]
+ :tasks {serve {:doc "Run the MCP server on stdio"
+                :task (exec 'cider-ci-mcp.server/-main)}}}
